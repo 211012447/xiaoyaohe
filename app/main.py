@@ -28,6 +28,21 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 store = Store()
 
 
+def _read_eval_result():
+    try:
+        return json.loads(EVAL_RESULT.read_text(encoding="utf-8")) if EVAL_RESULT.exists() else None
+    except Exception:
+        return None
+
+
+def full_snapshot() -> dict:
+    """所有返回状态的接口统一走这里，保证字段完整（含 llm_status、eval_result）。"""
+    snap = store.snapshot()
+    snap["llm_status"] = llm_config_status()
+    snap["eval_result"] = _read_eval_result()
+    return snap
+
+
 class TextExtractRequest(BaseModel):
     text: str
     prefer_llm: bool = True
@@ -67,7 +82,10 @@ SAMPLE_TEXTS = [
 
 @app.get("/")
 def index():
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    return FileResponse(
+        str(STATIC_DIR / "index.html"),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+    )
 
 
 @app.get("/api/samples")
@@ -77,10 +95,7 @@ def samples():
 
 @app.get("/api/state")
 def get_state():
-    snap = store.snapshot()
-    snap["llm_status"] = llm_config_status()
-    snap["eval_result"] = json.loads(EVAL_RESULT.read_text(encoding="utf-8")) if EVAL_RESULT.exists() else None
-    return snap
+    return full_snapshot()
 
 
 @app.post("/api/extract/text")
@@ -142,27 +157,27 @@ def delete_draft(draft_id: str):
     if len(store.state["pending_drafts"]) == before:
         raise HTTPException(status_code=404, detail="草稿不存在")
     store._save()
-    return store.snapshot()
+    return full_snapshot()
 
 
 @app.put("/api/medications/{med_id}")
 def update_med(med_id: str, fields: MedicationInput):
     if not store.update_medication(med_id, fields):
         raise HTTPException(status_code=404, detail="药品不存在")
-    return store.snapshot()
+    return full_snapshot()
 
 
 @app.delete("/api/medications/{med_id}")
 def archive_med(med_id: str):
     if not store.archive_medication(med_id):
         raise HTTPException(status_code=404, detail="药品不存在")
-    return store.snapshot()
+    return full_snapshot()
 
 
 @app.put("/api/profile")
 def update_profile(profile: ScheduleProfile):
     store.update_profile(profile)
-    return store.snapshot()
+    return full_snapshot()
 
 
 @app.post("/api/events/action")
@@ -171,7 +186,7 @@ def event_action(req: EventActionRequest):
         store.act_on_event(req.event_id, req.action, req.actual_time)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return store.snapshot()
+    return full_snapshot()
 
 
 @app.post("/api/clock")
@@ -183,10 +198,10 @@ def clock(req: ClockRequest):
             store.advance_clock(req.advance_minutes)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return store.snapshot()
+    return full_snapshot()
 
 
 @app.post("/api/reset")
 def reset():
     store.reset()
-    return store.snapshot()
+    return full_snapshot()

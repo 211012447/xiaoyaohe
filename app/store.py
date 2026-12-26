@@ -206,7 +206,18 @@ class Store:
         meds = [Medication(**m) for m in self.state["medications"] if m["status"] == "active"]
         old_events = [DoseEvent(**e) for e in self.state["events"] if e["id"].startswith(date_str)]
         handled = [e for e in old_events if e.state in ("taken", "missed")]
+        old_by_id = {e.id: e for e in old_events}
         new_events = build_daily_schedule(meds, profile, date_str)
+        # 未处理但用户手动顺延过的计划，保留其顺延后的时间与「已顺延」标记，不被新增药/改作息冲掉
+        for e in new_events:
+            prev = old_by_id.get(e.id)
+            if prev and prev.postpone_used and prev.state not in ("taken", "missed"):
+                e.planned_time = prev.planned_time
+                e.day_offset = prev.day_offset
+                e.postpone_used = True
+                e.reminder_count = prev.reminder_count
+                e.reminder_times = list(prev.reminder_times)
+                e.action_log = list(prev.action_log)
         new_ids = {e.id for e in new_events}
         for h in handled:
             if h.id in new_ids:
@@ -218,7 +229,7 @@ class Store:
         now_hhmm = self.state["sim_now"][11:16]
         untouched = [e for e in new_events if e.state not in ("taken", "missed")]
         tick_events(untouched, now_hhmm)
-        new_events.sort(key=lambda e: (e.planned_time, e.id))
+        new_events.sort(key=lambda e: (e.day_offset * 1440 + parse_hhmm(e.planned_time), e.id))
         self.state["events"] = [e.model_dump() for e in new_events]
 
     # ---------- 事件操作 ----------
@@ -240,10 +251,10 @@ class Store:
         events = [DoseEvent(**e) for e in self.state["events"]]
         dues = [e for e in events if e.state == "due"]
         if dues:
-            return sorted(dues, key=lambda e: e.planned_time)[0].model_dump()
+            return sorted(dues, key=lambda e: (e.day_offset, parse_hhmm(e.planned_time)))[0].model_dump()
         ups = [e for e in events if e.state == "upcoming"]
         if ups:
-            return sorted(ups, key=lambda e: e.planned_time)[0].model_dump()
+            return sorted(ups, key=lambda e: (e.day_offset, parse_hhmm(e.planned_time)))[0].model_dump()
         return None
 
     def snapshot(self) -> Dict:

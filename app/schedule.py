@@ -171,9 +171,10 @@ def apply_action(ev: DoseEvent, action: str, now_hhmm: str, actual_time: str | N
             raise ValueError("仅「待确认」状态的服药可顺延")
         if ev.postpone_used:
             raise ValueError("顺延仅限一次，请在三项选择中处理（记已吃或记漏服）")
-        new_min = now_min + 30
         old_planned = ev.planned_time
-        ev.planned_time = fmt_hhmm(new_min)
+        new_abs = max(now_min, parse_hhmm(old_planned) + getattr(ev, "day_offset", 0) * 1440) + 30
+        ev.day_offset = 1 if new_abs >= 1440 else 0
+        ev.planned_time = fmt_hhmm(new_abs)
         ev.postpone_used = True
         ev.reminder_count = 0
         ev.state = "upcoming"

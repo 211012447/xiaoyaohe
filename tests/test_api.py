@@ -77,3 +77,20 @@ def test_image_upload_without_vision_key_is_explicitly_manual(client):
     b = r.json()
     assert b["engine"] == "manual"
     assert "未自动识别" in b["engine_label"]
+
+
+def test_all_state_endpoints_return_full_fields(client):
+    """回归测试：时钟/打卡/作息等接口也必须带 llm_status 与 eval_result，防止前端渲染崩溃。"""
+    snap = client.get("/api/state").json()
+    due_ev = next(e for e in snap["events"] if e["state"] == "due")
+    responses = [
+        client.post("/api/clock", json={"advance_minutes": 15}),
+        client.post("/api/events/action", json={"event_id": due_ev["id"], "action": "taken_now"}),
+        client.put("/api/profile", json=snap["profile"]),
+        client.post("/api/reset"),
+    ]
+    for r in responses:
+        assert r.status_code == 200
+        body = r.json()
+        assert "llm_status" in body and body["llm_status"].get("mode_label")
+        assert "eval_result" in body

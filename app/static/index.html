@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-store">
 <title>小药盒 · 家庭用药提醒与成分重复核对</title>
 <style>
   :root { --blue:#1F4E79; --bg:#F5F7FA; --card:#fff; --border:#E3E8EF; --text:#222; --muted:#667; --danger:#C0392B; --danger-bg:#FDECEA; --ok:#1E8E5A; --warn:#B9770E; }
@@ -57,6 +58,18 @@
   .log-box { max-height:160px; overflow-y:auto; background:#FAFBFD; border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:12px; color:#555; }
   .log-box div { padding:2px 0; }
   @media (max-width:860px){ .grid2,.draft-fields{grid-template-columns:1fr;} .elder-hero{font-size:34px;} }
+
+  .toast-wrap { position:fixed; top:14px; right:16px; z-index:9999; display:flex; flex-direction:column; gap:8px; max-width:360px; pointer-events:none; }
+  .toast { pointer-events:auto; padding:10px 14px; border-radius:8px; font-size:13px; color:#fff; background:#2C3E50; box-shadow:0 4px 14px rgba(0,0,0,.18); line-height:1.5; word-break:break-all; }
+  .toast.ok { background:#1E8E5A; } .toast.error { background:#C0392B; } .toast.warn { background:#B9770E; }
+  .err-banner { background:var(--danger-bg); border:1px solid #F5B7B1; color:#922B21; border-radius:8px; padding:10px 14px; margin-bottom:12px; font-size:13px; display:none; }
+  .modal-overlay { position:fixed; inset:0; background:rgba(15,23,42,.42); z-index:9000; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .modal-box { background:#fff; border-radius:12px; padding:22px 24px; width:100%; max-width:520px; box-shadow:0 16px 40px rgba(0,0,0,.22); max-height:88vh; overflow-y:auto; }
+  .modal-box h3 { margin:0 0 14px; font-size:17px; color:var(--blue); }
+  .modal-box .form-row { margin-bottom:10px; }
+  .modal-box .form-row input, .modal-box .form-row select { width:100%; font-size:14px; padding:8px 10px; }
+  .modal-err { color:var(--danger); font-size:13px; min-height:18px; margin:6px 0; }
+  .btn-disabled-look { opacity:.5; cursor:not-allowed; }
 </style>
 </head>
 <body>
@@ -76,6 +89,7 @@
 </div>
 
 <main>
+  <div id="errBanner" class="err-banner"></div>
   <div class="tabs">
     <div class="tab active" id="tabChild" onclick="switchTab('child')">子女端 · 台账与管理</div>
     <div class="tab" id="tabElder" onclick="switchTab('elder')">老人端 · 大字提醒</div>
@@ -154,23 +168,115 @@
 <script>
 let state = null;
 let samples = [];
-let newDrafts = []; // {engine_label, source_text, fields, warning}
+let newDrafts = []; // 本地新生成的草稿（未入后端 pending）
+const busyKeys = new Set();
 
 const relText = { after_meal:'饭后', before_meal:'饭前', none:'无特别要求' };
 const relLabel = { after_meal:'饭后', before_meal:'饭前', none:'无特别标注' };
-const stateBadge = { upcoming:['未到点',''], due:['待确认','due'], taken:['已吃','taken'], missed:['漏服','missed'] };
+const stateBadge = { upcoming:['未到点',''], due:['待处理','due'], taken:['已吃','taken'], missed:['漏服','missed'] };
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;');
+}
+
+// ---------------- 轻提示与错误横幅（不使用原生 alert/confirm/prompt，避免预览 iframe 拦截） ----------------
+function showToast(msg, kind='info', ms) {
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, ms || (kind === 'error' ? 6000 : 3200));
+}
+
+function showBanner(msg) {
+  const b = document.getElementById('errBanner');
+  if (!msg) { b.style.display = 'none'; b.textContent = ''; return; }
+  b.textContent = msg;
+  b.style.display = 'block';
+  b.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+
+function fmtDetail(detail) {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) return detail.map(x => (x.loc ? x.loc.join('.') + '：' : '') + (x.msg || JSON.stringify(x))).join('；');
+  return detail ? JSON.stringify(detail) : '操作失败';
+}
 
 async function api(path, method='GET', body=null) {
   const opt = { method, headers:{} };
   if (body !== null) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-  const r = await fetch(path, opt);
-  if (!r.ok) { const t = await r.json().catch(()=>({detail:'请求失败'})); alert(t.detail || '操作失败'); throw new Error('api error'); }
+  let r;
+  try {
+    r = await fetch(path, opt);
+  } catch (e) {
+    const m = '无法连接本地服务，请确认后端已启动（http://127.0.0.1:8011）。';
+    showBanner(m); showToast(m, 'error');
+    throw new Error(m);
+  }
+  if (!r.ok) {
+    const j = await r.json().catch(()=>({ detail:'请求失败（HTTP ' + r.status + '）' }));
+    const msg = fmtDetail(j.detail) || ('请求失败（HTTP ' + r.status + '）');
+    showBanner('操作未完成：' + msg);
+    showToast(msg, 'error');
+    throw new Error(msg);
+  }
   return r.json();
 }
 
+async function runBtn(key, fn) {
+  if (busyKeys.has(key)) return;
+  busyKeys.add(key);
+  try { await fn(); } catch (e) { console.error(e); }
+  finally { busyKeys.delete(key); }
+}
+
+// ---------------- 状态刷新与渲染（容错，任何字段缺失都不会让整页卡死） ----------------
 async function refresh(s) {
-  state = s || await api('/api/state');
+  const next = s || await api('/api/state');
+  const prev = state || {};
+  state = Object.assign({}, next, {
+    llm_status: next.llm_status || prev.llm_status || { mode_label: '解析引擎状态未知' },
+    eval_result: (next.eval_result !== undefined && next.eval_result !== null) ? next.eval_result : (prev.eval_result || null),
+  });
+  showBanner('');
   render();
+}
+
+function render() {
+  if (!state) return;
+  const safe = (label, fn) => { try { fn(); } catch (e) { console.error(label + ' 渲染失败', e); } };
+
+  safe('顶部状态', () => {
+    document.getElementById('simNow').textContent = state.sim_now || '--';
+    document.getElementById('llmMode').textContent = (state.llm_status && state.llm_status.mode_label) || '';
+  });
+
+  safe('冲突红卡', () => {
+    const ca = document.getElementById('conflictArea');
+    const list = state.conflicts || [];
+    ca.innerHTML = list.map(c => `<div class="conflict">
+      成分重复提醒：「${esc(c.med_a_name)}」与「${esc((c.med_b_names||[]).join('、'))}」都含相同成分【${esc(c.ingredient)}】，请勿自行叠加服用，建议先咨询药师。
+      <small>本提醒仅做成分查重，不判断是否适合同服；如需调整用药请询问医生或药师。</small>
+    </div>`).join('');
+  });
+
+  safe('草稿区', renderDrafts);
+  safe('药品台账', renderMedTable);
+  safe('今日计划', renderEvents);
+  safe('作息参数', () => {
+    if (!document.activeElement || !document.activeElement.classList || !document.activeElement.classList.contains('timeIn')) {
+      document.getElementById('pWake').value = state.profile.wake_time;
+      document.getElementById('pLunch').value = state.profile.lunch_time;
+      document.getElementById('pDinner').value = state.profile.dinner_time;
+      document.getElementById('pSleep').value = state.profile.sleep_time;
+    }
+  });
+  safe('提醒日志', () => {
+    document.getElementById('reminderLog').innerHTML = (state.reminders_log || []).slice().reverse().map(x=>`<div>${esc(x)}</div>`).join('') || '<div class="muted">暂无提醒</div>';
+  });
+  safe('老人端', renderElder);
+  safe('评测区', renderEval);
 }
 
 function switchTab(which) {
@@ -178,96 +284,153 @@ function switchTab(which) {
   document.getElementById('tabElder').classList.toggle('active', which==='elder');
   document.getElementById('viewChild').classList.toggle('hidden', which!=='child');
   document.getElementById('viewElder').classList.toggle('hidden', which!=='elder');
+  if (location.hash !== '#' + which) {
+    try { history.replaceState(null, '', '#' + which); } catch (e) {}
+  }
 }
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#elder') switchTab('elder');
+  else if (location.hash === '#child') switchTab('child');
+});
 
+// ---------------- 时钟 ----------------
 async function clock(min) {
-  const s = await api('/api/clock', 'POST', { advance_minutes: min });
-  refresh(s);
-}
-async function jumpNextDose() {
-  // 快进到下一个最近的未处理服药时间点 + 1 分钟
-  const ups = state.events.filter(e => e.state==='upcoming' || e.state==='due').map(e=>e.planned_time).sort();
-  const cur = state.sim_now.slice(11,16);
-  const next = ups.find(t => t > cur);
-  if (next) {
-    const [h,m] = next.split(':').map(Number);
-    const target = h*60+m+1;
-    const [ch,cm] = cur.split(':').map(Number);
-    let diff = target - (ch*60+cm);
-    if (diff <= 0) diff = 1;
-    clock(diff);
-  } else { clock(60); }
-}
-async function resetDemo() {
-  newDrafts = [];
-  refresh(await api('/api/reset', 'POST'));
+  return runBtn('clock', async () => {
+    const s = await api('/api/clock', 'POST', { advance_minutes: min });
+    await refresh(s);
+  });
 }
 
-async function loadSamples() {
-  samples = (await api('/api/samples')).samples;
-  document.getElementById('sampleBtns').innerHTML = '快捷填入样例：' + samples.map((s,i)=>`<button onclick="fillSample(${i})">${s.label}</button>`).join(' ');
+async function jumpNextDose() {
+  return runBtn('clock', async () => {
+    const [dPart, tPart] = state.sim_now.split(' ');
+    const [y, mo, da] = dPart.split('-').map(Number);
+    const [ch, cm] = tPart.split(':').map(Number);
+    const base = new Date(y, mo - 1, da, 0, 0).getTime();
+    const nowAbs = base + (ch * 60 + cm) * 60000;
+    let bestMs = null;
+    (state.events || []).forEach(e => {
+      if (e.state !== 'upcoming' && e.state !== 'due') return;
+      const [h, m] = e.planned_time.split(':').map(Number);
+      const t = base + ((e.day_offset || 0) * 1440 + h * 60 + m) * 60000;
+      if (t > nowAbs && (bestMs === null || t < bestMs)) bestMs = t;
+    });
+    let diff = bestMs !== null ? Math.round((bestMs - nowAbs) / 60000) + 1 : 15;
+    if (diff <= 0) diff = 15;
+    const s = await api('/api/clock', 'POST', { advance_minutes: diff });
+    await refresh(s);
+    showToast('已快进到下一顿时间（' + state.sim_now.slice(11,16) + '）', 'ok');
+  });
 }
-function fillSample(i) { document.getElementById('srcText').value = samples[i].text; }
+
+async function resetDemo() {
+  return runBtn('reset', async () => {
+    closeModal();
+    newDrafts = [];
+    const s = await api('/api/reset', 'POST');
+    switchTab('child');
+    await refresh(s);
+    showToast('演示数据已重置', 'ok');
+  });
+}
+
+// ---------------- 说明书解析与图片 ----------------
+async function loadSamples() {
+  try {
+    samples = (await api('/api/samples')).samples || [];
+    document.getElementById('sampleBtns').innerHTML = '快捷填入样例：' + samples.map((s,i)=>`<button onclick="fillSample(${i})">${esc(s.label)}</button>`).join(' ');
+  } catch (e) { /* api 已提示 */ }
+}
+function fillSample(i) {
+  document.getElementById('srcText').value = samples[i].text;
+  showToast('已填入「' + samples[i].label + '」，可点击「解析为待确认草稿」', 'info', 2200);
+}
 
 async function extractText() {
-  const text = document.getElementById('srcText').value;
-  const r = await api('/api/extract/text', 'POST', { text, prefer_llm: true });
-  const d = r.draft;
-  newDrafts.unshift({
-    key: 'tmp_'+Date.now(),
-    engine_label: r.engine_label,
-    warning: r.warning || '',
-    source_text: r.source_text,
-    fields: {
-      name: d.name || '', box_label:'', ingredients:(d.ingredients||[]).join('、'),
-      dose_amount: d.dose_amount, dose_unit: d.dose_unit || '粒',
-      times_per_day: d.times_per_day, meal_relation: d.meal_relation || 'none',
-      timing_rule: 'interval', note: d.frequency_note || ''
-    },
-    missing: d.missing_fields || []
+  return runBtn('extract', async () => {
+    const text = document.getElementById('srcText').value;
+    if (!text.trim()) { showToast('请先粘贴说明书文字，或点击上方快捷样例填入', 'warn'); document.getElementById('srcText').focus(); return; }
+    document.getElementById('extractHint').textContent = '正在解析…';
+    try {
+      const r = await api('/api/extract/text', 'POST', { text, prefer_llm: true });
+      const d = r.draft || {};
+      newDrafts.unshift({
+        key: 'tmp_' + Date.now(),
+        engine_label: r.engine_label,
+        warning: r.warning || '',
+        fields: {
+          name: d.name || '', box_label:'', ingredients:(d.ingredients||[]).join('、'),
+          dose_amount: d.dose_amount, dose_unit: d.dose_unit || '粒',
+          times_per_day: d.times_per_day, meal_relation: d.meal_relation || 'none',
+          timing_rule: 'interval', note: d.frequency_note || ''
+        },
+        missing: d.missing_fields || []
+      });
+      document.getElementById('extractHint').textContent = '已生成待确认草稿（引擎：' + r.engine_label + '），请在第 1 栏核对后点「确认入库」。';
+      renderDrafts();
+      document.getElementById('draftArea').scrollIntoView({ behavior:'smooth', block:'start' });
+      showToast('已生成待确认草稿，核对后再入库', 'ok');
+    } catch (e) {
+      document.getElementById('extractHint').textContent = '';
+    }
   });
-  document.getElementById('extractHint').textContent = '已生成待确认草稿（引擎：' + r.engine_label + '），请在上方核对后点确认入库。';
-  renderDrafts();
 }
 
 async function uploadImage(input) {
   if (!input.files || !input.files[0]) return;
-  const fd = new FormData();
-  fd.append('file', input.files[0]);
-  const r = await fetch('/api/extract/image', { method:'POST', body: fd }).then(x=>x.json());
-  const d = r.draft || {};
-  newDrafts.unshift({
-    key: 'img_'+Date.now(),
-    engine_label: r.engine_label,
-    warning: r.warning || '如已配置视觉模型会自动填字段；当前请对照上传的药盒图核对或手填下方字段。',
-    imageFileName: input.files[0].name,
-    fields: {
-      name: d.name || '', box_label:'', ingredients:(d.ingredients||[]).join('、'),
-      dose_amount: d.dose_amount, dose_unit: d.dose_unit || '粒',
-      times_per_day: d.times_per_day, meal_relation: d.meal_relation || 'none',
-      timing_rule: 'interval', note: d.frequency_note || ''
-    },
-    missing: d.missing_fields || ['name']
+  const file = input.files[0];
+  return runBtn('upload', async () => {
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const resp = await fetch('/api/extract/image', { method:'POST', body: fd });
+      if (!resp.ok) {
+        const j = await resp.json().catch(()=>({detail:'上传失败'}));
+        const m = fmtDetail(j.detail);
+        showToast(m, 'error'); showBanner('图片上传未完成：' + m);
+        return;
+      }
+      const r = await resp.json();
+      const d = r.draft || {};
+      newDrafts.unshift({
+        key: 'img_' + Date.now(),
+        engine_label: r.engine_label,
+        warning: r.warning || (r.engine === 'manual' ? '当前未启用视觉模型，请对照药盒图片手动填写或粘贴说明书文字后解析。' : ''),
+        imageFileName: file.name,
+        fields: {
+          name: d.name || '', box_label:'', ingredients:(d.ingredients||[]).join('、'),
+          dose_amount: d.dose_amount, dose_unit: d.dose_unit || '粒',
+          times_per_day: d.times_per_day, meal_relation: d.meal_relation || 'none',
+          timing_rule: 'interval', note: d.frequency_note || ''
+        },
+        missing: d.missing_fields && d.missing_fields.length ? d.missing_fields : ['name', 'dose_amount', 'times_per_day']
+      });
+      renderDrafts();
+      document.getElementById('draftArea').scrollIntoView({ behavior:'smooth', block:'start' });
+      showToast('图片已加入待确认区，请核对字段后确认入库', 'ok');
+    } finally {
+      input.value = '';
+    }
   });
-  renderDrafts();
-  input.value = '';
 }
 
+// ---------------- 草稿卡 ----------------
 function draftRowHtml(d, domId, isServer, refKey) {
   const f = d.fields || d;
   const cls = (field) => (d.missing && d.missing.includes(field)) ? 'need-review' : '';
+  const ingVal = Array.isArray(f.ingredients) ? f.ingredients.join('、') : (f.ingredients || '');
   return `<div class="draft-card" id="${domId}">
-    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px;">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px;gap:6px;">
       <span class="badge pending">待人工确认</span>
-      <span class="muted">来源：${d.engine_label || d.engine || ''} ${d.imageFileName ? '｜图片：'+d.imageFileName : ''}</span>
+      <span class="muted">来源：${esc(d.engine_label || d.engine || '')}${d.imageFileName ? '｜图片：' + esc(d.imageFileName) : ''}</span>
     </div>
-    ${d.warning ? `<div style="color:var(--danger);font-size:12px;margin-bottom:6px;">${d.warning}</div>` : ''}
-    ${d.missing && d.missing.length ? `<div style="color:#B9770E;font-size:12px;margin-bottom:6px;">标橙字段未明确或需重点核对（不猜测、不自动补）：${d.missing.join('、')}</div>` : ''}
+    ${d.warning ? `<div style="color:var(--danger);font-size:12px;margin-bottom:6px;">${esc(d.warning)}</div>` : ''}
+    ${d.missing && d.missing.length ? `<div style="color:#B9770E;font-size:12px;margin-bottom:6px;">标橙字段未明确或需重点核对（系统不猜测、不自动补全）：${esc(d.missing.join('、'))}</div>` : ''}
     <div class="draft-fields">
       <div><label>药品名称 *</label><input style="width:100%" data-f="name" value="${esc(f.name)}"></div>
       <div><label>药盒标签</label><input style="width:100%" data-f="box_label" value="${esc(f.box_label||'')}" placeholder="自动分配"></div>
-      <div><label>有效成分（顿号分隔）*</label><input style="width:100%" data-f="ingredients" class="${cls('ingredients')}" value="${esc((Array.isArray(f.ingredients)?f.ingredients.join('、'):f.ingredients)||'')}"></div>
-      <div><label>每次数量 *</label><input style="width:100%" type="number" step="0.5" data-f="dose_amount" class="${cls('dose_amount')}" value="${f.dose_amount ?? ''}" placeholder="必填"></div>
+      <div><label>有效成分（顿号分隔）</label><input style="width:100%" data-f="ingredients" class="${cls('ingredients')}" value="${esc(ingVal)}"></div>
+      <div><label>每次数量 *</label><input style="width:100%" type="number" step="0.5" min="0" data-f="dose_amount" class="${cls('dose_amount')}" value="${f.dose_amount ?? ''}" placeholder="必填"></div>
       <div><label>单位</label><input style="width:100%" data-f="dose_unit" value="${esc(f.dose_unit||'粒')}"></div>
       <div><label>每日次数 *</label><input style="width:100%" type="number" min="1" max="4" data-f="times_per_day" class="${cls('times_per_day')}" value="${f.times_per_day ?? ''}" placeholder="1-4"></div>
       <div><label>饭前/饭后</label><select style="width:100%" data-f="meal_relation">
@@ -281,101 +444,115 @@ function draftRowHtml(d, domId, isServer, refKey) {
       </select></div>
       <div style="flex:1;min-width:200px;"><label>核对备注 / 用法原文</label><input style="width:100%" data-f="note" value="${esc(f.note||f.frequency_note||'')}"></div>
       <div class="btn-group">
-        <button class="primary" onclick="confirmDraft('${domId}', '${refKey}', ${isServer})">核对无误，确认入库</button>
-        <button onclick="discardDraft('${domId}', '${refKey}', ${isServer})">放弃</button>
+        <button class="primary" data-role="confirm" onclick="confirmDraft('${domId}', '${esc(refKey)}', ${isServer})">核对无误，确认入库</button>
+        <button data-role="discard" onclick="askDiscardDraft('${domId}', '${esc(refKey)}', ${isServer})">放弃</button>
       </div>
     </div>
-    ${(f.frequency_note) ? `<div class="muted" style="margin-top:6px;">原文用法参考：${esc(f.frequency_note)}</div>` : ''}
+    ${f.frequency_note ? `<div class="muted" style="margin-top:6px;">原文用法参考：${esc(f.frequency_note)}</div>` : ''}
   </div>`;
 }
 
-function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
-
 async function confirmDraft(domId, refKey, isServer) {
-  const card = document.getElementById(domId);
-  const get = (k) => card.querySelector(`[data-f="${k}"]`).value;
-  const fields = {
-    name: get('name').trim(),
-    box_label: get('box_label').trim(),
-    ingredients: get('ingredients').split(/[、,，\s]+/).filter(Boolean),
-    dose_amount: parseFloat(get('dose_amount')),
-    dose_unit: get('dose_unit').trim() || '粒',
-    times_per_day: parseInt(get('times_per_day'), 10),
-    meal_relation: get('meal_relation'),
-    timing_rule: get('timing_rule'),
-    note: get('note').trim(),
-  };
-  if (!fields.name || isNaN(fields.dose_amount) || isNaN(fields.times_per_day)) {
-    alert('药品名称、每次数量、每日次数为必填项，不能留空（也不由系统猜测）。');
-    return;
-  }
-  if (fields.dose_amount <= 0 || fields.times_per_day < 1 || fields.times_per_day > 4) {
-    alert('每次数量需大于 0，每日次数限 1-4。');
-    return;
-  }
-  const draftId = isServer ? refKey : null;
-  const r = await api('/api/confirm', 'POST', { fields, draft_id: draftId });
-  if (!isServer) {
-    newDrafts = newDrafts.filter(d => d.key !== refKey);
-  }
-  refresh(await api('/api/state'));
-  if (r.conflicts && r.conflicts.length) window.scrollTo({ top: 0, behavior: 'smooth' });
+  return runBtn('draft_' + refKey, async () => {
+    const card = document.getElementById(domId);
+    if (!card) return;
+    card.querySelectorAll('.need-review').forEach(el => el.classList.remove('need-review'));
+    const get = (k) => card.querySelector(`[data-f="${k}"]`).value;
+    const fields = {
+      name: get('name').trim(),
+      box_label: get('box_label').trim(),
+      ingredients: get('ingredients').split(/[、,，\s]+/).filter(Boolean),
+      dose_amount: parseFloat(get('dose_amount')),
+      dose_unit: get('dose_unit').trim() || '粒',
+      times_per_day: parseInt(get('times_per_day'), 10),
+      meal_relation: get('meal_relation'),
+      timing_rule: get('timing_rule'),
+      note: get('note').trim(),
+    };
+    const bad = [];
+    if (!fields.name) { bad.push('药品名称'); card.querySelector('[data-f="name"]').classList.add('need-review'); }
+    if (isNaN(fields.dose_amount) || fields.dose_amount <= 0) { bad.push('每次数量（需 > 0）'); card.querySelector('[data-f="dose_amount"]').classList.add('need-review'); }
+    if (isNaN(fields.times_per_day) || fields.times_per_day < 1 || fields.times_per_day > 4) { bad.push('每日次数（限 1-4）'); card.querySelector('[data-f="times_per_day"]').classList.add('need-review'); }
+    if (bad.length) {
+      const m = '请先补全或修正以下必填项再确认（系统不代猜）：' + bad.join('、');
+      showBanner(m); showToast(m, 'warn', 4500);
+      return;
+    }
+    const r = await api('/api/confirm', 'POST', { fields, draft_id: isServer ? refKey : null });
+    if (!isServer) newDrafts = newDrafts.filter(d => d.key !== refKey);
+    await refresh(await api('/api/state'));
+    if (r.conflicts && r.conflicts.length) {
+      showToast('已入库，并发现 ' + r.conflicts.length + ' 处成分重复提醒（见顶部红卡）', 'warn', 5000);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      showToast('已确认入库「' + fields.name + '」，并生成今日排程', 'ok');
+    }
+  });
 }
 
-async function discardDraft(domId, refKey, isServer) {
-  if (isServer) {
-    refresh(await api('/api/drafts/' + refKey, 'DELETE'));
-  } else {
-    newDrafts = newDrafts.filter(d => d.key !== refKey);
-    renderDrafts();
-  }
+function askDiscardDraft(domId, refKey, isServer) {
+  openModal(`<h3>放弃这条草稿？</h3>
+    <p style="font-size:14px;line-height:1.6;">放弃后该草稿不会进入在服药品台账与排程，不影响其它药品。</p>
+    <div class="modal-err"></div>
+    <div class="btn-group" style="justify-content:flex-end;">
+      <button onclick="closeModal()">取消</button>
+      <button class="danger-solid" onclick="doDiscardDraft('${esc(refKey)}', ${isServer})">确认放弃</button>
+    </div>`);
+}
+
+async function doDiscardDraft(refKey, isServer) {
+  return runBtn('discard_' + refKey, async () => {
+    if (isServer) {
+      const s = await api('/api/drafts/' + encodeURIComponent(refKey), 'DELETE');
+      closeModal();
+      await refresh(s);
+    } else {
+      newDrafts = newDrafts.filter(d => d.key !== refKey);
+      closeModal();
+      renderDrafts();
+    }
+    showToast('已放弃该草稿', 'info');
+  });
 }
 
 function renderDrafts() {
+  if (!state) return;
   let html = '';
-  state.pending_drafts.forEach(d => {
+  (state.pending_drafts || []).forEach(d => {
     html += draftRowHtml(d, 'draft_srv_' + d.draft_id, true, d.draft_id);
   });
   newDrafts.forEach(d => {
     html += draftRowHtml(d, 'draft_loc_' + d.key, false, d.key);
   });
-  document.getElementById('draftArea').innerHTML = html || '<div class="muted">暂无待确认草稿。可在下方粘贴说明书文字或上传药盒图片生成草稿。</div>';
+  document.getElementById('draftArea').innerHTML = html || '<div class="muted">暂无待确认草稿。可在下方粘贴说明书文字、点快捷样例或上传药盒图片生成草稿。</div>';
 }
 
-function render() {
-  document.getElementById('simNow').textContent = state.sim_now;
-  document.getElementById('llmMode').textContent = state.llm_status.mode_label;
-
-  // 成分冲突红卡（不可关闭）
-  const ca = document.getElementById('conflictArea');
-  if (state.conflicts.length) {
-    ca.innerHTML = state.conflicts.map(c => `<div class="conflict">
-      成分重复提醒：「${c.med_a_name}」与「${c.med_b_names.join('、')}」都含相同成分【${c.ingredient}】，请勿自行叠加服用，建议先咨询药师。
-      <small>本提醒仅做成分查重，不判断是否适合同服；如需调整用药请询问医生或药师。</small>
-    </div>`).join('');
-  } else { ca.innerHTML = ''; }
-
-  renderDrafts();
-
-  // 药品台账
-  const actives = state.medications.filter(m => m.status==='active');
+// ---------------- 在服台账与今日计划 ----------------
+function renderMedTable() {
+  const actives = (state.medications || []).filter(m => m.status==='active');
   document.getElementById('medTableBody').innerHTML = actives.map(m => `<tr>
     <td><span class="badge">${esc(m.box_label)}</span></td>
     <td>${esc(m.name)}</td>
     <td>${esc(m.ingredients.join('、'))}</td>
     <td>${m.dose_amount} ${esc(m.dose_unit)}</td>
-    <td>每日 ${m.times_per_day} 次 · ${relLabel[m.meal_relation]}</td>
+    <td>每日 ${m.times_per_day} 次 · ${relLabel[m.meal_relation] || ''}</td>
     <td>${m.timing_rule==='interval' ? '按间隔' : '按三餐'}</td>
-    <td><button onclick="quickEdit('${m.id}')">改剂量/频次</button> <button class="danger" onclick="archiveMed('${m.id}')">停用</button></td>
+    <td><div class="btn-group">
+      <button onclick="openEditModal('${m.id}')">修改剂量/频次</button>
+      <button class="danger" onclick="openArchiveModal('${m.id}')">停用</button>
+    </div></td>
   </tr>`).join('') || '<tr><td colspan="7" class="muted">暂无在服药品</td></tr>';
+}
 
-  // 今日计划
-  document.getElementById('eventsList').innerHTML = state.events.map(e => {
-    const [txt, cls] = stateBadge[e.state];
+function renderEvents() {
+  const list = state.events || [];
+  document.getElementById('eventsList').innerHTML = list.map(e => {
+    const [txt, cls] = stateBadge[e.state] || [e.state, ''];
     const extra = e.actual_time ? `（实际 ${e.actual_time}）` : '';
+    const prefix = e.day_offset ? '次日 ' : '';
     return `<div class="time-ev">
       <div>
-        <b>${e.planned_time}</b> <span class="badge">${esc(e.box_label || '')}</span> ${esc(e.med_name)}
+        <b>${prefix}${esc(e.planned_time)}</b> <span class="badge">${esc(e.box_label || '')}</span> ${esc(e.med_name)}
         <span class="muted">${esc(e.relation_label)} · ${esc(e.dose_text)}</span><br>
         <span class="badge ${cls}">${txt}${extra}</span>
         ${e.postpone_used ? '<span class="muted" style="margin-left:6px;">已顺延 1 次</span>' : ''}
@@ -383,74 +560,164 @@ function render() {
       </div>
       <div class="btn-group">
         ${e.state === 'taken' || e.state === 'missed' ? '' : `
-          <button class="primary" onclick="act('${e.id}','taken_now')">已吃</button>
+          <button class="primary" onclick="act('${esc(e.id)}','taken_now')">已吃</button>
           ${e.state === 'due' ? `
-            <button onclick="actualPrompt('${e.id}')">记实际时间</button>
-            <button class="danger" onclick="act('${e.id}','mark_missed')">记漏服</button>
-            <button ${e.postpone_used ? 'disabled' : ''} onclick="act('${e.id}','postpone')" title="${e.postpone_used?'已顺延过一次':''}">顺延 30 分钟</button>
+            <button onclick="openTimeModal('${esc(e.id)}')">记实际时间</button>
+            <button class="danger" onclick="act('${esc(e.id)}','mark_missed')">记漏服</button>
+            <button ${e.postpone_used ? 'disabled' : ''} onclick="act('${esc(e.id)}','postpone')" title="${e.postpone_used?'已顺延过一次，不能再顺延':''}">顺延 30 分钟</button>
           ` : ''}
         `}
       </div>
     </div>`;
   }).join('');
+}
 
-  // 作息参数只在首次或外部更新时填充，避免输入中被刷新覆盖
-  if (!document.activeElement.classList || !document.activeElement.classList.contains('timeIn')) {
-    document.getElementById('pWake').value = state.profile.wake_time;
-    document.getElementById('pLunch').value = state.profile.lunch_time;
-    document.getElementById('pDinner').value = state.profile.dinner_time;
-    document.getElementById('pSleep').value = state.profile.sleep_time;
-  }
-  document.getElementById('reminderLog').innerHTML = state.reminders_log.slice().reverse().map(x=>`<div>${esc(x)}</div>`).join('') || '<div class="muted">暂无提醒</div>';
+// ---------------- 通用打卡与模态框 ----------------
+function openModal(html) {
+  document.getElementById('modalBox').innerHTML = html;
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+function closeModal() {
+  document.getElementById('modalOverlay').classList.add('hidden');
+  document.getElementById('modalBox').innerHTML = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
-  renderElder();
-  renderEval();
+function setModalErr(msg) {
+  const el = document.getElementById('modalErr');
+  if (el) el.textContent = msg || '';
 }
 
 async function act(eventId, action, actual_time=null) {
-  try {
+  return runBtn('act_' + eventId, async () => {
     const s = await api('/api/events/action', 'POST', { event_id: eventId, action, actual_time });
-    refresh(s);
-  } catch(e) {}
-}
-function actualPrompt(eventId) {
-  const t = prompt('请输入实际服药时间（HH:MM，不能晚于当前演示时钟时间）：', state.sim_now.slice(11,16));
-  if (t) act(eventId, 'take_actual', t.trim());
-}
-async function quickEdit(medId) {
-  const m = state.medications.find(x=>x.id===medId);
-  const dose = prompt(`修改「${m.name}」每次数量（当前 ${m.dose_amount} ${m.dose_unit}）：`, m.dose_amount);
-  if (dose === null) return;
-  const freq = prompt(`修改「${m.name}」每日次数 1-4（当前 ${m.times_per_day}）：`, m.times_per_day);
-  if (freq === null) return;
-  const fields = {
-    name: m.name, box_label: m.box_label, ingredients: m.ingredients,
-    dose_amount: parseFloat(dose), dose_unit: m.dose_unit,
-    times_per_day: parseInt(freq,10), meal_relation: m.meal_relation,
-    timing_rule: m.timing_rule, note: m.note || ''
-  };
-  if (isNaN(fields.dose_amount) || isNaN(fields.times_per_day) || fields.times_per_day<1 || fields.times_per_day>4) { alert('输入无效'); return; }
-  refresh(await api('/api/medications/' + medId, 'PUT', fields));
-}
-async function archiveMed(medId) {
-  if (!confirm('停用该药品后不再生成新的提醒（已产生的打卡记录保留）。确认停用？')) return;
-  refresh(await api('/api/medications/' + medId, 'DELETE'));
-}
-async function saveProfile() {
-  refresh(await api('/api/profile', 'PUT', {
-    wake_time: document.getElementById('pWake').value,
-    lunch_time: document.getElementById('pLunch').value,
-    dinner_time: document.getElementById('pDinner').value,
-    sleep_time: document.getElementById('pSleep').value,
-  }));
+    await refresh(s);
+    if (action === 'taken_now') showToast('已打卡「已吃」，实际时间 ' + state.sim_now.slice(11,16), 'ok');
+    else if (action === 'take_actual') showToast('已补记实际服药时间 ' + actual_time, 'ok');
+    else if (action === 'mark_missed') showToast('已记为漏服（记录保留在今日时间表）', 'info');
+    else if (action === 'postpone') showToast('已顺延 30 分钟（本次限顺延一次）', 'ok');
+  });
 }
 
+function openTimeModal(eventId) {
+  const ev = (state.events || []).find(e => e.id === eventId);
+  if (!ev) { showToast('找不到该条服药计划，请刷新重试', 'error'); return; }
+  openModal(`<h3>补记实际服药时间</h3>
+    <p style="font-size:13px;color:#667;margin:0 0 10px;">药品：${esc(ev.med_name)}（计划 ${esc(ev.planned_time)}）<br>当前演示时钟：${esc(state.sim_now.slice(11,16))}，补记时间不能晚于当前时间。</p>
+    <div class="form-row"><label>实际服用时间</label><input type="time" id="mActualTime" value="${esc(state.sim_now.slice(11,16))}"></div>
+    <div class="modal-err" id="modalErr"></div>
+    <div class="btn-group" style="justify-content:flex-end;">
+      <button onclick="closeModal()">取消</button>
+      <button class="primary" onclick="submitActualTime('${esc(ev.id)}')">确认记录</button>
+    </div>`);
+}
+
+async function submitActualTime(eventId) {
+  const t = (document.getElementById('mActualTime').value || '').trim();
+  if (!t) { setModalErr('请选择或填写实际服药时间。'); return; }
+  const [th, tm] = t.split(':').map(Number);
+  const [ch, cm] = state.sim_now.slice(11,16).split(':').map(Number);
+  if (th * 60 + tm > ch * 60 + cm) { setModalErr('实际服药时间不能晚于当前演示时钟时间（' + state.sim_now.slice(11,16) + '）。'); return; }
+  try {
+    await act(eventId, 'take_actual', t);
+    closeModal();
+  } catch (e) {
+    setModalErr(e.message || '记录失败');
+  }
+}
+
+function openEditModal(medId) {
+  const m = (state.medications || []).find(x => x.id === medId);
+  if (!m) return;
+  openModal(`<h3>修改药品信息 · ${esc(m.name)}</h3>
+    <div class="form-row"><label>药品名称 *</label><input id="eName" value="${esc(m.name)}"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div class="form-row"><label>药盒标签</label><input id="eBox" value="${esc(m.box_label)}"></div>
+      <div class="form-row"><label>有效成分（顿号分隔）</label><input id="eIng" value="${esc(m.ingredients.join('、'))}"></div>
+      <div class="form-row"><label>每次数量 *</label><input id="eDose" type="number" step="0.5" min="0" value="${m.dose_amount}"></div>
+      <div class="form-row"><label>单位</label><input id="eUnit" value="${esc(m.dose_unit)}"></div>
+      <div class="form-row"><label>每日次数 *</label><select id="eFreq">${[1,2,3,4].map(n=>`<option value="${n}" ${m.times_per_day===n?'selected':''}>每日 ${n} 次</option>`).join('')}</select></div>
+      <div class="form-row"><label>饭前 / 饭后</label><select id="eRel">${['after_meal','before_meal','none'].map(v=>`<option value="${v}" ${m.meal_relation===v?'selected':''}>${relText[v]}</option>`).join('')}</select></div>
+      <div class="form-row"><label>换算规则</label><select id="eRule">
+        <option value="interval" ${m.timing_rule==='interval'?'selected':''}>按间隔（固定小时）</option>
+        <option value="meals" ${m.timing_rule==='meals'?'selected':''}>按三餐</option>
+      </select></div>
+      <div class="form-row"><label>备注</label><input id="eNote" value="${esc(m.note||'')}"></div>
+    </div>
+    <div class="modal-err" id="modalErr"></div>
+    <div class="btn-group" style="justify-content:flex-end;">
+      <button onclick="closeModal()">取消</button>
+      <button class="primary" onclick="submitEditMed('${esc(m.id)}')">保存修改并重排</button>
+    </div>`);
+}
+
+async function submitEditMed(medId) {
+  return runBtn('edit_' + medId, async () => {
+    const name = document.getElementById('eName').value.trim();
+    const dose = parseFloat(document.getElementById('eDose').value);
+    const freq = parseInt(document.getElementById('eFreq').value, 10);
+    if (!name) { setModalErr('药品名称不能为空。'); return; }
+    if (isNaN(dose) || dose <= 0) { setModalErr('每次数量需大于 0。'); return; }
+    const fields = {
+      name, box_label: document.getElementById('eBox').value.trim(),
+      ingredients: document.getElementById('eIng').value.split(/[、,，\s]+/).filter(Boolean),
+      dose_amount: dose, dose_unit: document.getElementById('eUnit').value.trim() || '粒',
+      times_per_day: freq, meal_relation: document.getElementById('eRel').value,
+      timing_rule: document.getElementById('eRule').value,
+      note: document.getElementById('eNote').value.trim(),
+    };
+    try {
+      const s = await api('/api/medications/' + medId, 'PUT', fields);
+      closeModal();
+      await refresh(s);
+      showToast('已更新「' + name + '」并重排今日计划（已处理记录保留）', 'ok');
+    } catch (e) {
+      setModalErr(e.message || '保存失败');
+    }
+  });
+}
+
+function openArchiveModal(medId) {
+  const m = (state.medications || []).find(x => x.id === medId);
+  if (!m) return;
+  openModal(`<h3>停用该药品？</h3>
+    <p style="font-size:14px;line-height:1.6;">停用「${esc(m.name)}」后，不再生成新的服药提醒；已产生的打卡与漏服记录会保留。也可在顶部点「重置演示数据」恢复初始样例。</p>
+    <div class="modal-err" id="modalErr"></div>
+    <div class="btn-group" style="justify-content:flex-end;">
+      <button onclick="closeModal()">取消</button>
+      <button class="danger-solid" onclick="submitArchiveMed('${esc(m.id)}')">确认停用</button>
+    </div>`);
+}
+
+async function submitArchiveMed(medId) {
+  return runBtn('arch_' + medId, async () => {
+    const s = await api('/api/medications/' + medId, 'DELETE');
+    closeModal();
+    await refresh(s);
+    showToast('该药品已停用', 'ok');
+  });
+}
+
+async function saveProfile() {
+  return runBtn('profile', async () => {
+    const w = document.getElementById('pWake').value, l = document.getElementById('pLunch').value,
+          d = document.getElementById('pDinner').value, sl = document.getElementById('pSleep').value;
+    if (!w || !l || !d || !sl) { showToast('四个作息时间都需要填写', 'warn'); return; }
+    const s = await api('/api/profile', 'PUT', { wake_time: w, lunch_time: l, dinner_time: d, sleep_time: sl });
+    await refresh(s);
+    showToast('作息已保存并重排（已打卡/漏服记录未改动）', 'ok');
+  });
+}
+
+// ---------------- 老人端 ----------------
 function renderElder() {
   const body = document.getElementById('elderCardBody');
   const e = state.elder_event;
-  const clockTxt = `<div style="font-size:20px;color:#888;">现在是 ${state.sim_now.slice(11,16)}</div>`;
+  const clockTxt = `<div style="font-size:20px;color:#888;">现在是 ${esc((state.sim_now || '').slice(11,16))}</div>`;
   if (!e) {
-    body.innerHTML = `${clockTxt}<div class="elder-hero" style="font-size:36px;">今天的药都处理好了</div><div class="elder-sub">如有疑问请让子女在「子女端」核对</div>`;
+    body.innerHTML = `${clockTxt}<div class="elder-hero" style="font-size:34px;">今天的药都处理好了</div>
+      <div class="elder-sub">如有疑问请让子女在「子女端」核对</div>
+      <div style="margin-top:16px;"><button onclick="switchTab('child')">返回子女端查看</button></div>`;
     return;
   }
   const label = e.box_label || e.med_name;
@@ -460,30 +727,33 @@ function renderElder() {
       <div class="elder-hero">现在吃：${esc(label)} ${esc(e.dose_text)}</div>
       <div class="elder-sub">${esc(e.relation_label)}${e.postpone_used ? ' · 已顺延过一次，请尽快处理' : ''}</div>
       <div class="elder-3way">
-        <button style="background:var(--ok);color:#fff;border-color:var(--ok);" onclick="act('${e.id}','taken_now')">已吃</button>
-        <button style="background:#FFF3CD;border-color:#D4AC0D;color:#7D6608;" onclick="act('${e.id}','mark_missed')">这顿不吃</button>
-        <button ${e.postpone_used?'disabled':''} style="background:#EEF4FB;" onclick="act('${e.id}','postpone')">晚 30 分钟</button>
+        <button style="background:var(--ok);color:#fff;border-color:var(--ok);" onclick="act('${esc(e.id)}','taken_now')">已吃</button>
+        <button style="background:#FFF3CD;border-color:#D4AC0D;color:#7D6608;" onclick="act('${esc(e.id)}','mark_missed')">这顿不吃</button>
+        <button ${e.postpone_used?'disabled':''} style="background:#EEF4FB;" onclick="act('${esc(e.id)}','postpone')">晚 30 分钟</button>
       </div>
       <div style="font-size:16px;color:#999;margin-top:18px;">「记实际时间」和详细核对请由子女在子女端操作</div>`;
   } else {
     body.innerHTML = `${clockTxt}
       <div style="font-size:22px;color:#2E86C1;font-weight:700;">下一顿</div>
-      <div class="elder-hero" style="font-size:40px;">${e.planned_time} 吃：${esc(label)} ${esc(e.dose_text)}</div>
+      <div class="elder-hero" style="font-size:38px;">${e.day_offset ? '次日 ' : ''}${esc(e.planned_time)} 吃：<br>${esc(label)} ${esc(e.dose_text)}</div>
       <div class="elder-sub">${esc(e.relation_label)}</div>
-      <div style="font-size:20px;color:#888;">到点会自动提醒您，不用提前吃</div>`;
+      <div style="font-size:20px;color:#888;">到点会自动提醒您，不用提前吃</div>
+      <div style="margin-top:20px;font-size:14px;"><button onclick="switchTab('child')">子女代操作入口</button></div>`;
   }
 }
 
+// ---------------- 评测区 ----------------
 function renderEval() {
   const r = state.eval_result;
   const el = document.getElementById('evalContent');
-  if (!r) { el.textContent = '尚未运行评测。在项目目录执行：python eval/run_eval.py 后刷新本页。'; return; }
-  const rows = (r.rounds || []).map(rd => `<tr>
+  if (!r || !r.rounds) { el.textContent = '尚未运行评测。在项目目录执行：python eval/run_eval.py 后刷新本页。'; return; }
+  const pct = (v) => (typeof v === 'number' ? (v * 100).toFixed(1) + '%' : '—');
+  const rows = r.rounds.map(rd => `<tr>
     <td>${esc(rd.label)}</td><td>${rd.sample_count}</td>
-    <td>${(rd.metrics.name_accuracy*100).toFixed(1)}%</td>
-    <td>${(rd.metrics.dose_accuracy*100).toFixed(1)}%</td>
-    <td>${(rd.metrics.ingredient_exact_accuracy*100).toFixed(1)}%</td>
-    <td>${(rd.metrics.freq_accuracy*100).toFixed(1)}%</td>
+    <td>${pct(rd.metrics && rd.metrics.name_accuracy)}</td>
+    <td>${pct(rd.metrics && rd.metrics.dose_accuracy)}</td>
+    <td>${pct(rd.metrics && rd.metrics.ingredient_exact_accuracy)}</td>
+    <td>${pct(rd.metrics && rd.metrics.freq_accuracy)}</td>
   </tr>`).join('');
   el.innerHTML = `<div style="margin-bottom:8px;">解析模式：<b>${esc(r.engine_mode)}</b> ｜ 运行时间：${esc(r.run_time)} ｜ 说明：${esc(r.note)}</div>
     <table><thead><tr><th>轮次</th><th>样本数</th><th>药名准确率</th><th>每次粒数准确率</th><th>成分完全匹配率</th><th>每日频次准确率</th></tr></thead><tbody>${rows}</tbody></table>
@@ -491,7 +761,15 @@ function renderEval() {
 }
 
 loadSamples();
-refresh().then(() => { if (location.hash === '#elder') switchTab('elder'); });
+refresh().then(() => {
+  if (location.hash === '#elder') switchTab('elder');
+}).catch(e => {
+  showBanner('初始数据加载失败：' + (e.message || e) + '（请确认后端服务正在运行，然后刷新页面）');
+});
 </script>
+<div class="toast-wrap" id="toastWrap"></div>
+<div id="modalOverlay" class="modal-overlay hidden" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box" id="modalBox"></div>
+</div>
 </body>
 </html>
