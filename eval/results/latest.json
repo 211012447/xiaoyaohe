@@ -1,0 +1,108 @@
+{
+  "run_time": "2026-12-26 20:22:30",
+  "engine_mode": "本地规则解析（未调用大模型）",
+  "note": "因本地未配置可用大模型 API Key，两轮均为本地规则解析器在 30 条说明书文字样本上的真实运行结果；非大模型准确率。在 .env 配置 Key 后可运行 python eval/run_eval.py --engine llm 测大模型。",
+  "schedule_tests_summary": "38 passed, 1 warning in 1.32s（覆盖排程规则、漏服状态机、成分查重与确认边界）",
+  "rounds": [
+    {
+      "label": "第 1 轮 · 初版规则解析",
+      "sample_count": 30,
+      "metrics": {
+        "name_accuracy": 1.0,
+        "dose_accuracy": 0.9,
+        "unit_accuracy": 1.0,
+        "ingredient_exact_accuracy": 1.0,
+        "freq_accuracy": 0.9,
+        "meal_accuracy": 1.0
+      },
+      "badcase_count": 6,
+      "badcases": [
+        {
+          "id": "S22",
+          "category": "语序变化",
+          "name": "维生素C咀嚼片",
+          "bad_fields": [
+            "频次 gold=3 pred=None"
+          ]
+        },
+        {
+          "id": "S23",
+          "category": "语序变化",
+          "name": "奥美拉唑肠溶胶囊",
+          "bad_fields": [
+            "频次 gold=3 pred=None"
+          ]
+        },
+        {
+          "id": "S27",
+          "category": "对抗-区间剂量",
+          "name": "布洛芬颗粒",
+          "bad_fields": [
+            "每次数量 gold=None pred=1.0"
+          ]
+        },
+        {
+          "id": "S28",
+          "category": "对抗-区间剂量",
+          "name": "铝碳酸镁片",
+          "bad_fields": [
+            "每次数量 gold=None pred=1.0"
+          ]
+        },
+        {
+          "id": "S29",
+          "category": "对抗-间隔小时表述",
+          "name": "对乙酰氨基酚缓释片",
+          "bad_fields": [
+            "频次 gold=3 pred=None"
+          ]
+        },
+        {
+          "id": "S30",
+          "category": "对抗-无一次/每次字样",
+          "name": "盐酸西替利嗪片",
+          "bad_fields": [
+            "每次数量 gold=1 pred=None"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "第 2 轮 · 修区间剂量/规格干扰后",
+      "sample_count": 30,
+      "metrics": {
+        "name_accuracy": 1.0,
+        "dose_accuracy": 1.0,
+        "unit_accuracy": 1.0,
+        "ingredient_exact_accuracy": 1.0,
+        "freq_accuracy": 0.9667,
+        "meal_accuracy": 1.0
+      },
+      "badcase_count": 1,
+      "badcases": [
+        {
+          "id": "S22",
+          "category": "语序变化",
+          "name": "维生素C咀嚼片",
+          "bad_fields": [
+            "频次 gold=3 pred=None"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "第 3 轮 · 修语序插入词后",
+      "sample_count": 30,
+      "metrics": {
+        "name_accuracy": 1.0,
+        "dose_accuracy": 1.0,
+        "unit_accuracy": 1.0,
+        "ingredient_exact_accuracy": 1.0,
+        "freq_accuracy": 1.0,
+        "meal_accuracy": 1.0
+      },
+      "badcase_count": 0,
+      "badcases": []
+    }
+  ]
+}

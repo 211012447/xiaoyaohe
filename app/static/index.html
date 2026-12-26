@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小药盒 · 家庭用药提醒与成分重复核对</title>
+<style>
+  :root { --blue:#1F4E79; --bg:#F5F7FA; --card:#fff; --border:#E3E8EF; --text:#222; --muted:#667; --danger:#C0392B; --danger-bg:#FDECEA; --ok:#1E8E5A; --warn:#B9770E; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Microsoft YaHei","PingFang SC",sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--blue); color:#fff; padding:16px 24px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  .safety-bar { background:#FFF7E6; color:#7A4E01; padding:9px 24px; font-size:13px; border-bottom:1px solid #F0DFB5; }
+  .clock-bar { background:#EEF4FB; padding:10px 24px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); font-size:13px; }
+  .clock-bar strong { color:var(--blue); font-size:15px; }
+  main { max-width:1080px; margin:18px auto; padding:0 16px 40px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tab { padding:10px 22px; border:1px solid var(--border); background:#fff; border-radius:8px; cursor:pointer; font-size:15px; font-weight:600; color:var(--muted); }
+  .tab.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px 18px; margin-bottom:14px; }
+  .card h2 { margin:0 0 12px; font-size:16px; color:var(--blue); }
+  .card h3 { margin:0 0 8px; font-size:14px; }
+  button { cursor:pointer; border:1px solid var(--blue); background:#fff; color:var(--blue); padding:6px 12px; border-radius:6px; font-size:13px; }
+  button.primary { background:var(--blue); color:#fff; }
+  button.danger { border-color:var(--danger); color:var(--danger); }
+  button.danger-solid { background:var(--danger); border-color:var(--danger); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  textarea { width:100%; height:100px; border:1px solid var(--border); border-radius:6px; padding:8px; font-size:13px; font-family:inherit; resize:vertical; }
+  input, select { border:1px solid var(--border); border-radius:5px; padding:6px 8px; font-size:13px; font-family:inherit; }
+  label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; background:#EDF3F9; color:var(--blue); }
+  .badge.pending { background:#FFF3CD; color:#8A5A00; }
+  .badge.due { background:var(--danger-bg); color:var(--danger); font-weight:600; }
+  .badge.taken { background:#E6F5EC; color:var(--ok); }
+  .badge.missed { background:#EEE; color:#666; }
+  .conflict { background:var(--danger-bg); border:1px solid #F5B7B1; border-left:5px solid var(--danger); color:#922B21; padding:12px 14px; border-radius:8px; margin-bottom:10px; font-weight:600; }
+  .conflict small { font-weight:400; display:block; margin-top:4px; color:#7B241C; }
+  .draft-card { border:2px dashed #E0A800; background:#FFFDF5; border-radius:8px; padding:12px; margin-bottom:10px; }
+  .draft-fields { display:grid; grid-template-columns:1.6fr 1fr 2fr 0.8fr 0.8fr 1.1fr 1fr; gap:8px; align-items:end; }
+  .need-review { border-color:#E67E22 !important; background:#FFF4E5 !important; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .time-ev { display:flex; align-items:center; justify-content:space-between; padding:9px 10px; border-bottom:1px solid var(--border); gap:10px; flex-wrap:wrap; }
+  .btn-group { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .elder-wrap { display:flex; justify-content:center; }
+  .elder-card { background:#fff; border:3px solid var(--blue); border-radius:20px; width:100%; max-width:640px; padding:36px 28px; text-align:center; }
+  .elder-hero { font-size:44px; font-weight:700; color:var(--blue); margin:12px 0 8px; line-height:1.25; }
+  .elder-sub { font-size:22px; color:#444; margin-bottom:26px; }
+  .elder-btn { font-size:36px; padding:20px 60px; border-radius:18px; background:var(--ok); border-color:var(--ok); color:#fff; font-weight:700; width:100%; }
+  .elder-3way button { font-size:24px; padding:16px 14px; flex:1; border-radius:12px; font-weight:700; }
+  .elder-3way { display:flex; gap:10px; }
+  .hidden { display:none; }
+  .log-box { max-height:160px; overflow-y:auto; background:#FAFBFD; border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:12px; color:#555; }
+  .log-box div { padding:2px 0; }
+  @media (max-width:860px){ .grid2,.draft-fields{grid-template-columns:1fr;} .elder-hero{font-size:34px;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>小药盒 · 家庭用药提醒与成分重复核对</h1>
+  <div style="font-size:13px;">非 Agent 固定流程：提取 → 人工核对 → 排程 → 提醒打卡 → 成分查重</div>
+</header>
+<div class="safety-bar">安全边界：本工具只做信息整理与提醒，不做诊断、不推荐药物、不判断能否同服、不修改医嘱剂量。所有识别结果必须人工核对确认后才生效。</div>
+<div class="clock-bar">
+  <span>演示时钟：<strong id="simNow">--</strong></span>
+  <button onclick="clock(15)">快进 15 分钟</button>
+  <button onclick="clock(30)">快进 30 分钟</button>
+  <button onclick="clock(60)">快进 1 小时</button>
+  <button onclick="jumpNextDose()">快进到下一顿</button>
+  <button onclick="resetDemo()">重置演示数据</button>
+  <span id="llmMode" class="badge">模式加载中…</span>
+</div>
+
+<main>
+  <div class="tabs">
+    <div class="tab active" id="tabChild" onclick="switchTab('child')">子女端 · 台账与管理</div>
+    <div class="tab" id="tabElder" onclick="switchTab('elder')">老人端 · 大字提醒</div>
+  </div>
+
+  <!-- 子女端 -->
+  <div id="viewChild">
+    <div id="conflictArea"></div>
+
+    <div class="card">
+      <h2>1. 待人工确认的药品草稿（确认后才会进入排程与成分查重）</h2>
+      <div id="draftArea"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. 添加药品：说明书文字解析 / 药盒拍照录入</h2>
+      <div class="btn-group" style="margin-bottom:8px;" id="sampleBtns"></div>
+      <textarea id="srcText" placeholder="粘贴说明书【用法用量】【主要成份】等文字，或点击上方样例快速填入。"></textarea>
+      <div class="btn-group" style="margin:8px 0 12px;">
+        <button class="primary" onclick="extractText()">解析为待确认草稿</button>
+        <span class="muted">也可直接上传药盒/说明书图片：</span>
+        <input type="file" accept="image/*" id="imgFile" onchange="uploadImage(this)">
+      </div>
+      <div id="extractHint" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h2>3. 在服药品台账</h2>
+      <table>
+        <thead><tr><th>药盒标签</th><th>药品名称</th><th>有效成分</th><th>剂量</th><th>频次</th><th>换算规则</th><th>操作</th></tr></thead>
+        <tbody id="medTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>4. 今日服药时间表</h2>
+        <div id="eventsList"></div>
+      </div>
+      <div class="card">
+        <h2>5. 作息参数与排程规则</h2>
+        <div class="grid2">
+          <div><label>起床时间</label><input type="time" id="pWake" class="timeIn"></div>
+          <div><label>午餐时间</label><input type="time" id="pLunch" class="timeIn"></div>
+          <div><label>晚餐时间</label><input type="time" id="pDinner" class="timeIn"></div>
+          <div><label>睡觉时间</label><input type="time" id="pSleep" class="timeIn"></div>
+        </div>
+        <div class="btn-group" style="margin-top:10px;">
+          <button class="primary" onclick="saveProfile()">保存作息并重排</button>
+          <span class="muted">已打卡/已记漏服的记录不会被改写</span>
+        </div>
+        <p class="muted" style="margin-top:10px;">
+          <b>两种换算规则差异</b>：<br>
+          · 「按间隔」：从首剂时间起固定间隔（每日 3 次 = 每 8 小时一次），改午晚餐时间不影响它；<br>
+          · 「按三餐」：挂在早、午、晚餐时间点上（饭后 +15 分钟），改晚餐时间只挪晚餐那顿。
+        </p>
+        <h2>提醒日志</h2>
+        <div class="log-box" id="reminderLog"></div>
+      </div>
+    </div>
+
+    <div class="card" id="evalCard">
+      <h2>6. 评测与迭代结果（来自 eval/results/latest.json 真实运行文件）</h2>
+      <div id="evalContent" class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <!-- 老人端 -->
+  <div id="viewElder" class="hidden">
+    <div class="elder-wrap">
+      <div class="elder-card" id="elderCardBody"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+let state = null;
+let samples = [];
+let newDrafts = []; // {engine_label, source_text, fields, warning}
+
+const relText = { after_meal:'饭后', before_meal:'饭前', none:'无特别要求' };
+const relLabel = { after_meal:'饭后', before_meal:'饭前', none:'无特别标注' };
+const stateBadge = { upcoming:['未到点',''], due:['待确认','due'], taken:['已吃','taken'], missed:['漏服','missed'] };
+
+async function api(path, method='GET', body=null) {
+  const opt = { method, headers:{} };
+  if (body !== null) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  if (!r.ok) { const t = await r.json().catch(()=>({detail:'请求失败'})); alert(t.detail || '操作失败'); throw new Error('api error'); }
+  return r.json();
+}
+
+async function refresh(s) {
+  state = s || await api('/api/state');
+  render();
+}
+
+function switchTab(which) {
+  document.getElementById('tabChild').classList.toggle('active', which==='child');
+  document.getElementById('tabElder').classList.toggle('active', which==='elder');
+  document.getElementById('viewChild').classList.toggle('hidden', which!=='child');
+  document.getElementById('viewElder').classList.toggle('hidden', which!=='elder');
+}
+
+async function clock(min) {
+  const s = await api('/api/clock', 'POST', { advance_minutes: min });
+  refresh(s);
+}
+async function jumpNextDose() {
+  // 快进到下一个最近的未处理服药时间点 + 1 分钟
+  const ups = state.events.filter(e => e.state==='upcoming' || e.state==='due').map(e=>e.planned_time).sort();
+  const cur = state.sim_now.slice(11,16);
+  const next = ups.find(t => t > cur);
+  if (next) {
+    const [h,m] = next.split(':').map(Number);
+    const target = h*60+m+1;
+    const [ch,cm] = cur.split(':').map(Number);
+    let diff = target - (ch*60+cm);
+    if (diff <= 0) diff = 1;
+    clock(diff);
+  } else { clock(60); }
+}
+async function resetDemo() {
+  newDrafts = [];
+  refresh(await api('/api/reset', 'POST'));
+}
+
+async function loadSamples() {
+  samples = (await api('/api/samples')).samples;
+  document.getElementById('sampleBtns').innerHTML = '快捷填入样例：' + samples.map((s,i)=>`<button onclick="fillSample(${i})">${s.label}</button>`).join(' ');
+}
+function fillSample(i) { document.getElementById('srcText').value = samples[i].text; }
+
+async function extractText() {
+  const text = document.getElementById('srcText').value;
+  const r = await api('/api/extract/text', 'POST', { text, prefer_llm: true });
+  const d = r.draft;
+  newDrafts.unshift({
+    key: 'tmp_'+Date.now(),
+    engine_label: r.engine_label,
+    warning: r.warning || '',
+    source_text: r.source_text,
+    fields: {
+      name: d.name || '', box_label:'', ingredients:(d.ingredients||[]).join('、'),
+      dose_amount: d.dose_amount, dose_unit: d.dose_unit || '粒',
+      times_per_day: d.times_per_day, meal_relation: d.meal_relation || 'none',
+      timing_rule: 'interval', note: d.frequency_note || ''
+    },
+    missing: d.missing_fields || []
+  });
+  document.getElementById('extractHint').textContent = '已生成待确认草稿（引擎：' + r.engine_label + '），请在上方核对后点确认入库。';
+  renderDrafts();
+}
+
+async function uploadImage(input) {
+  if (!input.files || !input.files[0]) return;
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  const r = await fetch('/api/extract/image', { method:'POST', body: fd }).then(x=>x.json());
+  const d = r.draft || {};
+  newDrafts.unshift({
+    key: 'img_'+Date.now(),
+    engine_label: r.engine_label,
+    warning: r.warning || '如已配置视觉模型会自动填字段；当前请对照上传的药盒图核对或手填下方字段。',
+    imageFileName: input.files[0].name,
+    fields: {
+      name: d.name || '', box_label:'', ingredients:(d.ingredients||[]).join('、'),
+      dose_amount: d.dose_amount, dose_unit: d.dose_unit || '粒',
+      times_per_day: d.times_per_day, meal_relation: d.meal_relation || 'none',
+      timing_rule: 'interval', note: d.frequency_note || ''
+    },
+    missing: d.missing_fields || ['name']
+  });
+  renderDrafts();
+  input.value = '';
+}
+
+function draftRowHtml(d, domId, isServer, refKey) {
+  const f = d.fields || d;
+  const cls = (field) => (d.missing && d.missing.includes(field)) ? 'need-review' : '';
+  return `<div class="draft-card" id="${domId}">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px;">
+      <span class="badge pending">待人工确认</span>
+      <span class="muted">来源：${d.engine_label || d.engine || ''} ${d.imageFileName ? '｜图片：'+d.imageFileName : ''}</span>
+    </div>
+    ${d.warning ? `<div style="color:var(--danger);font-size:12px;margin-bottom:6px;">${d.warning}</div>` : ''}
+    ${d.missing && d.missing.length ? `<div style="color:#B9770E;font-size:12px;margin-bottom:6px;">标橙字段未明确或需重点核对（不猜测、不自动补）：${d.missing.join('、')}</div>` : ''}
+    <div class="draft-fields">
+      <div><label>药品名称 *</label><input style="width:100%" data-f="name" value="${esc(f.name)}"></div>
+      <div><label>药盒标签</label><input style="width:100%" data-f="box_label" value="${esc(f.box_label||'')}" placeholder="自动分配"></div>
+      <div><label>有效成分（顿号分隔）*</label><input style="width:100%" data-f="ingredients" class="${cls('ingredients')}" value="${esc((Array.isArray(f.ingredients)?f.ingredients.join('、'):f.ingredients)||'')}"></div>
+      <div><label>每次数量 *</label><input style="width:100%" type="number" step="0.5" data-f="dose_amount" class="${cls('dose_amount')}" value="${f.dose_amount ?? ''}" placeholder="必填"></div>
+      <div><label>单位</label><input style="width:100%" data-f="dose_unit" value="${esc(f.dose_unit||'粒')}"></div>
+      <div><label>每日次数 *</label><input style="width:100%" type="number" min="1" max="4" data-f="times_per_day" class="${cls('times_per_day')}" value="${f.times_per_day ?? ''}" placeholder="1-4"></div>
+      <div><label>饭前/饭后</label><select style="width:100%" data-f="meal_relation">
+        ${['after_meal','before_meal','none'].map(v=>`<option value="${v}" ${(f.meal_relation||'none')===v?'selected':''}>${relText[v]}</option>`).join('')}
+      </select></div>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:14px;align-items:end;flex-wrap:wrap;">
+      <div><label>换算规则</label><select data-f="timing_rule">
+        <option value="interval" ${(f.timing_rule||'interval')==='interval'?'selected':''}>按间隔</option>
+        <option value="meals" ${f.timing_rule==='meals'?'selected':''}>按三餐</option>
+      </select></div>
+      <div style="flex:1;min-width:200px;"><label>核对备注 / 用法原文</label><input style="width:100%" data-f="note" value="${esc(f.note||f.frequency_note||'')}"></div>
+      <div class="btn-group">
+        <button class="primary" onclick="confirmDraft('${domId}', '${refKey}', ${isServer})">核对无误，确认入库</button>
+        <button onclick="discardDraft('${domId}', '${refKey}', ${isServer})">放弃</button>
+      </div>
+    </div>
+    ${(f.frequency_note) ? `<div class="muted" style="margin-top:6px;">原文用法参考：${esc(f.frequency_note)}</div>` : ''}
+  </div>`;
+}
+
+function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+async function confirmDraft(domId, refKey, isServer) {
+  const card = document.getElementById(domId);
+  const get = (k) => card.querySelector(`[data-f="${k}"]`).value;
+  const fields = {
+    name: get('name').trim(),
+    box_label: get('box_label').trim(),
+    ingredients: get('ingredients').split(/[、,，\s]+/).filter(Boolean),
+    dose_amount: parseFloat(get('dose_amount')),
+    dose_unit: get('dose_unit').trim() || '粒',
+    times_per_day: parseInt(get('times_per_day'), 10),
+    meal_relation: get('meal_relation'),
+    timing_rule: get('timing_rule'),
+    note: get('note').trim(),
+  };
+  if (!fields.name || isNaN(fields.dose_amount) || isNaN(fields.times_per_day)) {
+    alert('药品名称、每次数量、每日次数为必填项，不能留空（也不由系统猜测）。');
+    return;
+  }
+  if (fields.dose_amount <= 0 || fields.times_per_day < 1 || fields.times_per_day > 4) {
+    alert('每次数量需大于 0，每日次数限 1-4。');
+    return;
+  }
+  const draftId = isServer ? refKey : null;
+  const r = await api('/api/confirm', 'POST', { fields, draft_id: draftId });
+  if (!isServer) {
+    newDrafts = newDrafts.filter(d => d.key !== refKey);
+  }
+  refresh(await api('/api/state'));
+  if (r.conflicts && r.conflicts.length) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function discardDraft(domId, refKey, isServer) {
+  if (isServer) {
+    refresh(await api('/api/drafts/' + refKey, 'DELETE'));
+  } else {
+    newDrafts = newDrafts.filter(d => d.key !== refKey);
+    renderDrafts();
+  }
+}
+
+function renderDrafts() {
+  let html = '';
+  state.pending_drafts.forEach(d => {
+    html += draftRowHtml(d, 'draft_srv_' + d.draft_id, true, d.draft_id);
+  });
+  newDrafts.forEach(d => {
+    html += draftRowHtml(d, 'draft_loc_' + d.key, false, d.key);
+  });
+  document.getElementById('draftArea').innerHTML = html || '<div class="muted">暂无待确认草稿。可在下方粘贴说明书文字或上传药盒图片生成草稿。</div>';
+}
+
+function render() {
+  document.getElementById('simNow').textContent = state.sim_now;
+  document.getElementById('llmMode').textContent = state.llm_status.mode_label;
+
+  // 成分冲突红卡（不可关闭）
+  const ca = document.getElementById('conflictArea');
+  if (state.conflicts.length) {
+    ca.innerHTML = state.conflicts.map(c => `<div class="conflict">
+      成分重复提醒：「${c.med_a_name}」与「${c.med_b_names.join('、')}」都含相同成分【${c.ingredient}】，请勿自行叠加服用，建议先咨询药师。
+      <small>本提醒仅做成分查重，不判断是否适合同服；如需调整用药请询问医生或药师。</small>
+    </div>`).join('');
+  } else { ca.innerHTML = ''; }
+
+  renderDrafts();
+
+  // 药品台账
+  const actives = state.medications.filter(m => m.status==='active');
+  document.getElementById('medTableBody').innerHTML = actives.map(m => `<tr>
+    <td><span class="badge">${esc(m.box_label)}</span></td>
+    <td>${esc(m.name)}</td>
+    <td>${esc(m.ingredients.join('、'))}</td>
+    <td>${m.dose_amount} ${esc(m.dose_unit)}</td>
+    <td>每日 ${m.times_per_day} 次 · ${relLabel[m.meal_relation]}</td>
+    <td>${m.timing_rule==='interval' ? '按间隔' : '按三餐'}</td>
+    <td><button onclick="quickEdit('${m.id}')">改剂量/频次</button> <button class="danger" onclick="archiveMed('${m.id}')">停用</button></td>
+  </tr>`).join('') || '<tr><td colspan="7" class="muted">暂无在服药品</td></tr>';
+
+  // 今日计划
+  document.getElementById('eventsList').innerHTML = state.events.map(e => {
+    const [txt, cls] = stateBadge[e.state];
+    const extra = e.actual_time ? `（实际 ${e.actual_time}）` : '';
+    return `<div class="time-ev">
+      <div>
+        <b>${e.planned_time}</b> <span class="badge">${esc(e.box_label || '')}</span> ${esc(e.med_name)}
+        <span class="muted">${esc(e.relation_label)} · ${esc(e.dose_text)}</span><br>
+        <span class="badge ${cls}">${txt}${extra}</span>
+        ${e.postpone_used ? '<span class="muted" style="margin-left:6px;">已顺延 1 次</span>' : ''}
+        ${e.reminder_count >= 2 ? '<span class="muted" style="margin-left:6px;">（已补提醒 1 次）</span>' : ''}
+      </div>
+      <div class="btn-group">
+        ${e.state === 'taken' || e.state === 'missed' ? '' : `
+          <button class="primary" onclick="act('${e.id}','taken_now')">已吃</button>
+          ${e.state === 'due' ? `
+            <button onclick="actualPrompt('${e.id}')">记实际时间</button>
+            <button class="danger" onclick="act('${e.id}','mark_missed')">记漏服</button>
+            <button ${e.postpone_used ? 'disabled' : ''} onclick="act('${e.id}','postpone')" title="${e.postpone_used?'已顺延过一次':''}">顺延 30 分钟</button>
+          ` : ''}
+        `}
+      </div>
+    </div>`;
+  }).join('');
+
+  // 作息参数只在首次或外部更新时填充，避免输入中被刷新覆盖
+  if (!document.activeElement.classList || !document.activeElement.classList.contains('timeIn')) {
+    document.getElementById('pWake').value = state.profile.wake_time;
+    document.getElementById('pLunch').value = state.profile.lunch_time;
+    document.getElementById('pDinner').value = state.profile.dinner_time;
+    document.getElementById('pSleep').value = state.profile.sleep_time;
+  }
+  document.getElementById('reminderLog').innerHTML = state.reminders_log.slice().reverse().map(x=>`<div>${esc(x)}</div>`).join('') || '<div class="muted">暂无提醒</div>';
+
+  renderElder();
+  renderEval();
+}
+
+async function act(eventId, action, actual_time=null) {
+  try {
+    const s = await api('/api/events/action', 'POST', { event_id: eventId, action, actual_time });
+    refresh(s);
+  } catch(e) {}
+}
+function actualPrompt(eventId) {
+  const t = prompt('请输入实际服药时间（HH:MM，不能晚于当前演示时钟时间）：', state.sim_now.slice(11,16));
+  if (t) act(eventId, 'take_actual', t.trim());
+}
+async function quickEdit(medId) {
+  const m = state.medications.find(x=>x.id===medId);
+  const dose = prompt(`修改「${m.name}」每次数量（当前 ${m.dose_amount} ${m.dose_unit}）：`, m.dose_amount);
+  if (dose === null) return;
+  const freq = prompt(`修改「${m.name}」每日次数 1-4（当前 ${m.times_per_day}）：`, m.times_per_day);
+  if (freq === null) return;
+  const fields = {
+    name: m.name, box_label: m.box_label, ingredients: m.ingredients,
+    dose_amount: parseFloat(dose), dose_unit: m.dose_unit,
+    times_per_day: parseInt(freq,10), meal_relation: m.meal_relation,
+    timing_rule: m.timing_rule, note: m.note || ''
+  };
+  if (isNaN(fields.dose_amount) || isNaN(fields.times_per_day) || fields.times_per_day<1 || fields.times_per_day>4) { alert('输入无效'); return; }
+  refresh(await api('/api/medications/' + medId, 'PUT', fields));
+}
+async function archiveMed(medId) {
+  if (!confirm('停用该药品后不再生成新的提醒（已产生的打卡记录保留）。确认停用？')) return;
+  refresh(await api('/api/medications/' + medId, 'DELETE'));
+}
+async function saveProfile() {
+  refresh(await api('/api/profile', 'PUT', {
+    wake_time: document.getElementById('pWake').value,
+    lunch_time: document.getElementById('pLunch').value,
+    dinner_time: document.getElementById('pDinner').value,
+    sleep_time: document.getElementById('pSleep').value,
+  }));
+}
+
+function renderElder() {
+  const body = document.getElementById('elderCardBody');
+  const e = state.elder_event;
+  const clockTxt = `<div style="font-size:20px;color:#888;">现在是 ${state.sim_now.slice(11,16)}</div>`;
+  if (!e) {
+    body.innerHTML = `${clockTxt}<div class="elder-hero" style="font-size:36px;">今天的药都处理好了</div><div class="elder-sub">如有疑问请让子女在「子女端」核对</div>`;
+    return;
+  }
+  const label = e.box_label || e.med_name;
+  if (e.state === 'due') {
+    body.innerHTML = `${clockTxt}
+      <div style="font-size:22px;color:var(--danger);font-weight:700;">该吃药了</div>
+      <div class="elder-hero">现在吃：${esc(label)} ${esc(e.dose_text)}</div>
+      <div class="elder-sub">${esc(e.relation_label)}${e.postpone_used ? ' · 已顺延过一次，请尽快处理' : ''}</div>
+      <div class="elder-3way">
+        <button style="background:var(--ok);color:#fff;border-color:var(--ok);" onclick="act('${e.id}','taken_now')">已吃</button>
+        <button style="background:#FFF3CD;border-color:#D4AC0D;color:#7D6608;" onclick="act('${e.id}','mark_missed')">这顿不吃</button>
+        <button ${e.postpone_used?'disabled':''} style="background:#EEF4FB;" onclick="act('${e.id}','postpone')">晚 30 分钟</button>
+      </div>
+      <div style="font-size:16px;color:#999;margin-top:18px;">「记实际时间」和详细核对请由子女在子女端操作</div>`;
+  } else {
+    body.innerHTML = `${clockTxt}
+      <div style="font-size:22px;color:#2E86C1;font-weight:700;">下一顿</div>
+      <div class="elder-hero" style="font-size:40px;">${e.planned_time} 吃：${esc(label)} ${esc(e.dose_text)}</div>
+      <div class="elder-sub">${esc(e.relation_label)}</div>
+      <div style="font-size:20px;color:#888;">到点会自动提醒您，不用提前吃</div>`;
+  }
+}
+
+function renderEval() {
+  const r = state.eval_result;
+  const el = document.getElementById('evalContent');
+  if (!r) { el.textContent = '尚未运行评测。在项目目录执行：python eval/run_eval.py 后刷新本页。'; return; }
+  const rows = (r.rounds || []).map(rd => `<tr>
+    <td>${esc(rd.label)}</td><td>${rd.sample_count}</td>
+    <td>${(rd.metrics.name_accuracy*100).toFixed(1)}%</td>
+    <td>${(rd.metrics.dose_accuracy*100).toFixed(1)}%</td>
+    <td>${(rd.metrics.ingredient_exact_accuracy*100).toFixed(1)}%</td>
+    <td>${(rd.metrics.freq_accuracy*100).toFixed(1)}%</td>
+  </tr>`).join('');
+  el.innerHTML = `<div style="margin-bottom:8px;">解析模式：<b>${esc(r.engine_mode)}</b> ｜ 运行时间：${esc(r.run_time)} ｜ 说明：${esc(r.note)}</div>
+    <table><thead><tr><th>轮次</th><th>样本数</th><th>药名准确率</th><th>每次粒数准确率</th><th>成分完全匹配率</th><th>每日频次准确率</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="muted" style="margin-top:8px;">排程规则单元测试：${esc(r.schedule_tests_summary || '请运行 pytest tests/ 查看')}。</div>`;
+}
+
+loadSamples();
+refresh().then(() => { if (location.hash === '#elder') switchTab('elder'); });
+</script>
+</body>
+</html>

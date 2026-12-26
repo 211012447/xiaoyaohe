@@ -1,0 +1,462 @@
+{
+  "note": "30 条药品说明书文字评测样本（根据常见非处方药说明书公开表述整理改写），其中 25 条常规/变体表述，5 条对抗或边界样本（遵医嘱无粒数、区间剂量等，正确行为为留空交人工确认而非猜测）。含 gold 标准答案。",
+  "samples": [
+    {
+      "id": "S01",
+      "text": "【药品名称】对乙酰氨基酚片\n【成份】本品每片含主要成份对乙酰氨基酚 0.5 克。\n【用法用量】口服，一次 1 片，一日 3 次，饭后服。\n【规格】0.5g",
+      "gold": {
+        "name": "对乙酰氨基酚片",
+        "ingredients": [
+          "对乙酰氨基酚"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S02",
+      "text": "【药品名称】布洛芬缓释胶囊\n【成份】布洛芬\n【用法用量】口服，成人一次 1 粒，一日 2 次（早晚各一次），饭后服用。",
+      "gold": {
+        "name": "布洛芬缓释胶囊",
+        "ingredients": [
+          "布洛芬"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "粒",
+        "times_per_day": 2,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S03",
+      "text": "通用名称：复方氨酚烷胺片\n主要成份：每片含对乙酰氨基酚 250 毫克、盐酸金刚烷胺 100 毫克、马来酸氯苯那敏 2 毫克、人工牛黄 10 毫克、咖啡因 15 毫克。\n用法用量：口服，一次 1 片，一日 2 次。",
+      "gold": {
+        "name": "复方氨酚烷胺片",
+        "ingredients": [
+          "对乙酰氨基酚",
+          "金刚烷胺",
+          "马来酸氯苯那敏",
+          "人工牛黄",
+          "咖啡因"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 2,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S04",
+      "text": "【药品名称】氯雷他定片\n【成份】氯雷他定\n【用法用量】口服，成人一次 1 片，一日 1 次。",
+      "gold": {
+        "name": "氯雷他定片",
+        "ingredients": [
+          "氯雷他定"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 1,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S05",
+      "text": "药品名称：盐酸西替利嗪片\n成份：盐酸西替利嗪\n用法用量：口服，成人一次 1 片，一日 1 次，晚餐时服用。",
+      "gold": {
+        "name": "盐酸西替利嗪片",
+        "ingredients": [
+          "西替利嗪"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 1,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S06",
+      "text": "药品名称：蒙脱石散\n成份：蒙脱石\n用法用量：口服，成人每次 1 袋，一日 3 次。",
+      "gold": {
+        "name": "蒙脱石散",
+        "ingredients": [
+          "蒙脱石"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "袋",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S07",
+      "text": "通用名称：多潘立酮片\n成份：多潘立酮\n用法用量：口服，一次 1 片，一日 3 次，饭前 15 分钟服用。",
+      "gold": {
+        "name": "多潘立酮片",
+        "ingredients": [
+          "多潘立酮"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "before_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S08",
+      "text": "药品名称：维生素C片\n成份：维生素C（抗坏血酸）\n用法用量：口服，一次 2 片，一日 3 次。",
+      "gold": {
+        "name": "维生素C片",
+        "ingredients": [
+          "维生素C"
+        ],
+        "dose_amount": 2,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S09",
+      "text": "药品名称：碳酸钙片\n成份：碳酸钙\n用法用量：咀嚼后咽下，一次 1 片，一日 2 次，随餐服用。",
+      "gold": {
+        "name": "碳酸钙片",
+        "ingredients": [
+          "碳酸钙"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 2,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S10",
+      "text": "药品名称：奥美拉唑肠溶胶囊\n成份：奥美拉唑\n用法用量：口服，一次 1 粒，一日 1 次，晨起空腹服用。",
+      "gold": {
+        "name": "奥美拉唑肠溶胶囊",
+        "ingredients": [
+          "奥美拉唑"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "粒",
+        "times_per_day": 1,
+        "meal_relation": "before_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S11",
+      "text": "药品名称：阿司匹林肠溶片\n成份：阿司匹林\n用法用量：口服，一日 1 次，一次 1 片，饭前半小时服用。",
+      "gold": {
+        "name": "阿司匹林肠溶片",
+        "ingredients": [
+          "阿司匹林"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 1,
+        "meal_relation": "before_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S12",
+      "text": "药品名称：西咪替丁片\n成份：西咪替丁\n用法用量：口服，一次 2 片，一日 2 次，餐后服。",
+      "gold": {
+        "name": "西咪替丁片",
+        "ingredients": [
+          "西咪替丁"
+        ],
+        "dose_amount": 2,
+        "dose_unit": "片",
+        "times_per_day": 2,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S13",
+      "text": "药品名称：铝碳酸镁咀嚼片\n成份：铝碳酸镁\n用法用量：一次 1 片，一日 3 次，饭后 1 小时服用。",
+      "gold": {
+        "name": "铝碳酸镁咀嚼片",
+        "ingredients": [
+          "铝碳酸镁"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S14",
+      "text": "药品名称：氯苯那敏片（马来酸氯苯那敏）\n成份：马来酸氯苯那敏\n用法用量：口服，成人一次 1 片，一日 3 次，饭后服。",
+      "gold": {
+        "name": "氯苯那敏片（马来酸氯苯那敏）",
+        "ingredients": [
+          "马来酸氯苯那敏"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S15",
+      "text": "药品名称：双氯芬酸钠缓释片\n成份：双氯芬酸钠\n用法用量：本品不可掰开或嚼碎，整片吞服。一次 1 片，一日 1 次，晚餐后服用。",
+      "gold": {
+        "name": "双氯芬酸钠缓释片",
+        "ingredients": [
+          "双氯芬酸钠"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 1,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S16",
+      "text": "药品名称：维生素B1片\n成份：维生素B1\n用法用量：口服，一次 1 片，一日 3 次。",
+      "gold": {
+        "name": "维生素B1片",
+        "ingredients": [
+          "维生素B1"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S17",
+      "text": "药品名称：氨咖黄敏胶囊\n每粒含对乙酰氨基酚 250 毫克、咖啡因 15 毫克、马来酸氯苯那敏 1 毫克、人工牛黄 10 毫克。\n口服，一次 1 粒，一日 3 次，饭后服。",
+      "gold": {
+        "name": "氨咖黄敏胶囊",
+        "ingredients": [
+          "对乙酰氨基酚",
+          "咖啡因",
+          "马来酸氯苯那敏",
+          "人工牛黄"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "粒",
+        "times_per_day": 3,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S18",
+      "text": "药品名称：布洛芬片\n规格：每片 0.1 克。\n用法用量：口服，一次 2 片，一日 3 次。",
+      "gold": {
+        "name": "布洛芬片",
+        "ingredients": [
+          "布洛芬"
+        ],
+        "dose_amount": 2,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "规格干扰"
+    },
+    {
+      "id": "S19",
+      "text": "药品名称：葡萄糖酸钙口服溶液\n成份：葡萄糖酸钙\n用法用量：饭后服用，每次 1 支，一日 2 次。",
+      "gold": {
+        "name": "葡萄糖酸钙口服溶液",
+        "ingredients": [
+          "葡萄糖酸钙"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "支",
+        "times_per_day": 2,
+        "meal_relation": "after_meal"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S20",
+      "text": "药品名称：蒙脱石散\n成份：蒙脱石\n用法用量：成人每次半袋，一日 3 次。",
+      "gold": {
+        "name": "蒙脱石散",
+        "ingredients": [
+          "蒙脱石"
+        ],
+        "dose_amount": 0.5,
+        "dose_unit": "袋",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "分数剂量"
+    },
+    {
+      "id": "S21",
+      "text": "药品名称：阿司匹林片\n成份：阿司匹林\n用法用量：口服，bid，每次 1 片，饭后服。",
+      "gold": {
+        "name": "阿司匹林片",
+        "ingredients": [
+          "阿司匹林"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 2,
+        "meal_relation": "after_meal"
+      },
+      "category": "英文缩写"
+    },
+    {
+      "id": "S22",
+      "text": "药品名称：维生素C咀嚼片\n成份：维生素C\n用法用量：每日口服三次，每次一片，饭后嚼服。",
+      "gold": {
+        "name": "维生素C咀嚼片",
+        "ingredients": [
+          "维生素C"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "after_meal"
+      },
+      "category": "语序变化"
+    },
+    {
+      "id": "S23",
+      "text": "药品名称：奥美拉唑肠溶胶囊\n成份：奥美拉唑\n用法用量：一天三次，一次两粒。",
+      "gold": {
+        "name": "奥美拉唑肠溶胶囊",
+        "ingredients": [
+          "奥美拉唑"
+        ],
+        "dose_amount": 2,
+        "dose_unit": "粒",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "语序变化"
+    },
+    {
+      "id": "S24",
+      "text": "药品名称：盐酸苯海拉明片\n成份：盐酸苯海拉明\n用法用量：饭后服，一日三次，每次一片。",
+      "gold": {
+        "name": "盐酸苯海拉明片",
+        "ingredients": [
+          "苯海拉明"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "after_meal"
+      },
+      "category": "语序变化"
+    },
+    {
+      "id": "S25",
+      "text": "药品名称：雷尼替丁胶囊\n成份：雷尼替丁\n用法用量：口服，一次 1 粒，一日 2 次，早晚各服一次。",
+      "gold": {
+        "name": "雷尼替丁胶囊",
+        "ingredients": [
+          "雷尼替丁"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "粒",
+        "times_per_day": 2,
+        "meal_relation": "none"
+      },
+      "category": "常规"
+    },
+    {
+      "id": "S26",
+      "text": "药品名称：对乙酰氨基酚口服溶液\n成份：对乙酰氨基酚\n用法用量：口服，剂量遵医嘱。",
+      "gold": {
+        "name": "对乙酰氨基酚口服溶液",
+        "ingredients": [
+          "对乙酰氨基酚"
+        ],
+        "dose_amount": null,
+        "dose_unit": "毫升",
+        "times_per_day": null,
+        "meal_relation": "none"
+      },
+      "category": "对抗-遵医嘱无粒数"
+    },
+    {
+      "id": "S27",
+      "text": "药品名称：布洛芬颗粒\n成份：布洛芬\n用法用量：口服，一次 1～2 袋，一日 3 次。",
+      "gold": {
+        "name": "布洛芬颗粒",
+        "ingredients": [
+          "布洛芬"
+        ],
+        "dose_amount": null,
+        "dose_unit": "袋",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "对抗-区间剂量"
+    },
+    {
+      "id": "S28",
+      "text": "药品名称：铝碳酸镁片\n成份：铝碳酸镁\n用法用量：一次 1~2 片，每日 3 次，饭后嚼服。",
+      "gold": {
+        "name": "铝碳酸镁片",
+        "ingredients": [
+          "铝碳酸镁"
+        ],
+        "dose_amount": null,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "after_meal"
+      },
+      "category": "对抗-区间剂量"
+    },
+    {
+      "id": "S29",
+      "text": "药品名称：对乙酰氨基酚缓释片\n成份：对乙酰氨基酚\n用法用量：每次 1 片，间隔 8 小时服用一次。",
+      "gold": {
+        "name": "对乙酰氨基酚缓释片",
+        "ingredients": [
+          "对乙酰氨基酚"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 3,
+        "meal_relation": "none"
+      },
+      "category": "对抗-间隔小时表述"
+    },
+    {
+      "id": "S30",
+      "text": "药品名称：盐酸西替利嗪片\n成份：盐酸西替利嗪\n用法用量：早晚各服 1 片。",
+      "gold": {
+        "name": "盐酸西替利嗪片",
+        "ingredients": [
+          "西替利嗪"
+        ],
+        "dose_amount": 1,
+        "dose_unit": "片",
+        "times_per_day": 2,
+        "meal_relation": "none"
+      },
+      "category": "对抗-无一次/每次字样"
+    }
+  ]
+}
